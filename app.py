@@ -40,30 +40,53 @@ def load_questions():
 questions = load_questions()
 
 
+# Leaderboard storage.
+# Locally this is leaderboard.csv next to app.py. On Vercel the deployed
+# files are read-only, so scores are written to /tmp instead (ephemeral:
+# they survive for the life of one serverless instance, not forever).
+# load_board() reads the shipped seed file plus /tmp, so the Top 5 still
+# shows on a fresh deploy.
+def _board_write_path():
+    return "/tmp/leaderboard.csv" if os.environ.get("VERCEL") else LEADERBOARD_FILE
+
+
+def _board_read_paths():
+    paths = [LEADERBOARD_FILE]
+    tmp = "/tmp/leaderboard.csv"
+    if os.path.exists(tmp) and tmp != LEADERBOARD_FILE:
+        paths.append(tmp)
+    return paths
+
+
 # Load Leaderboard (as shown in PPT Slide 6)
 def load_board():
     board = []
-    if not os.path.exists(LEADERBOARD_FILE):
-        return board
-    f = open(LEADERBOARD_FILE, "r", encoding="utf-8")
-    reader = csv.reader(f)
-    for row in reader:
-        if len(row) == 2:
-            try:
-                board.append([row[0], int(row[1])])
-            except ValueError:
-                continue
-    f.close()
+    for path in _board_read_paths():
+        if not os.path.exists(path):
+            continue
+        f = open(path, "r", encoding="utf-8")
+        reader = csv.reader(f)
+        for row in reader:
+            if len(row) == 2:
+                try:
+                    board.append([row[0], int(row[1])])
+                except ValueError:
+                    continue
+        f.close()
     board.sort(key=lambda x: x[1], reverse=True)
     return board
 
 
 # Save Leaderboard (as shown in PPT Slide 6)
 def save_board(name, score):
-    f = open(LEADERBOARD_FILE, "a", newline="", encoding="utf-8")
-    writer = csv.writer(f)
-    writer.writerow([name, score])
-    f.close()
+    # Never crash /submit if the filesystem is read-only.
+    try:
+        f = open(_board_write_path(), "a", newline="", encoding="utf-8")
+        writer = csv.writer(f)
+        writer.writerow([name, score])
+        f.close()
+    except OSError:
+        pass
 
 
 # Home Route (as shown in PPT Slide 7 & 8)
